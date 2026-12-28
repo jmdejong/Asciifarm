@@ -16,7 +16,7 @@ def loadKeybindings(name):
         fname = standardKeyFiles[name]
     else:
         fname = name
-    with open(fname) as f:
+    with open(fname, encoding="utf-8") as f:
         data = json.load(f)
     bindings = {}
     help = ""
@@ -46,7 +46,7 @@ def loadCharmap(name):
         fname = standardCharFiles[name]
     else:
         fname = name
-    with open(fname) as f:
+    with open(fname, encoding="utf-8") as f:
         data = json.load(f)
     
     templates = []
