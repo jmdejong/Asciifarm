@@ -24,7 +24,6 @@
 "b": ["selectwidget", 1, true, true],
 "-": ["selectitem", -1, true, true],
 "+": ["selectitem", 1, true, true],
-"/": ["selectwidget", -1, true, true],
 "*": ["selectwidget", 1, true, true],
 "f": ["input", ["attack", [null, "north", "south", "east", "west"]]],
 "F": ["input", ["attack"]],
