@@ -3,6 +3,7 @@ import socket
 import sys
 import struct
 import selectors
+import threading
 
 from asciifarm.common.tcommunicate import send, receive
 
@@ -57,6 +58,7 @@ class Server:
         self.onConnectionClose = onConnectionClose
         self.address = address
         self.selector = None
+        self._lock = threading.RLock()
     
     
     def listen(self, selector):
@@ -84,7 +86,8 @@ class Server:
             connection, client_address = sock.accept()
             connection.setblocking(False)
             selector.register(connection, selectors.EVENT_READ, self._receive)
-            self.connections[connection] = _BytesBuffer()
+            with self._lock:
+                self.connections[connection] = _BytesBuffer()
             self.onConnection((self, connection))
     
     def _receive(self, connection, selector):
@@ -93,7 +96,10 @@ class Server:
             except ConnectionResetError:
                 data = None
             if data:
-                buff = self.connections[connection]
+                with self._lock:
+                    buff = self.connections.get(connection)
+                if buff is None:
+                    return
                 buff.addBytes(data)
                 for message in buff.readMessages():
                     self.onMessage((self, connection), message)
@@ -101,12 +107,15 @@ class Server:
                 self.closeConnection(connection)
     
     def closeConnection(self, connection):
-        try:
+        with self._lock:
+            if connection not in self.connections:
+                return
             del self.connections[connection]
-        except KeyError:
-            return
-        connection.close()
-        self.selector.unregister(connection)
+            try:
+                self.selector.unregister(connection)
+            except (KeyError, ValueError):
+                pass
+            connection.close()
         self.onConnectionClose((self, connection))
     
     def getUsername(self, connection):
@@ -121,15 +130,22 @@ class Server:
     
     
     def send(self, connection, msg):
-        if connection in self.connections:
+        should_close = False
+        with self._lock:
+            if connection not in self.connections:
+                return
             length = len(msg)
             header = length.to_bytes(4, byteorder="big")
             try:
                 connection.sendall(header + msg)
             except (BrokenPipeError, OSError):
-                self.closeConnection(connection)
+                should_close = True
+        if should_close:
+            self.closeConnection(connection)
     
     def broadcast(self, msg):
-        for connection in frozenset(self.connections):
+        with self._lock:
+            connections = list(self.connections)
+        for connection in connections:
             self.send(connection, msg)
 
